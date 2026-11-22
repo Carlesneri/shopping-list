@@ -36,9 +36,16 @@ vi.mock("@/lib/firebase-admin", () => ({
   })),
 }))
 
+// Command mocks are constructed with `new`, so they cannot be arrow functions.
+function commandMock(input: unknown) {
+  return input
+}
+
 vi.mock("@aws-sdk/client-s3", () => ({
-  S3Client: vi.fn().mockImplementation(() => ({ send: sendMock })),
-  ListObjectsV2Command: vi.fn().mockImplementation((input) => input),
+  S3Client: vi.fn(function (this: { send: typeof sendMock }) {
+    this.send = sendMock
+  }),
+  ListObjectsV2Command: vi.fn(commandMock),
 }))
 
 import { listMediaStorageEntries } from "../actions/media"
