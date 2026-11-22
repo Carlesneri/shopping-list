@@ -1,7 +1,9 @@
 "use client"
 
 import {
+  IconBook,
   IconFile,
+  IconFileText,
   IconFolder,
   IconLoader2,
   IconMusic,
@@ -16,6 +18,8 @@ const MEDIA_TYPE_LABELS: Record<MediaKind, string> = {
   video: "Video",
   image: "Imagen",
   audio: "Audio",
+  epub: "EPUB",
+  document: "Documento",
 }
 
 const MEGABYTE = 1024 ** 2
@@ -61,6 +65,10 @@ function EntryIcon({ entry }: { entry: StorageEntry }) {
       return <IconPhoto size={20} className="shrink-0 text-emerald-600" />
     case "audio":
       return <IconMusic size={20} className="shrink-0 text-amber-600" />
+    case "epub":
+      return <IconBook size={20} className="shrink-0 text-violet-600" />
+    case "document":
+      return <IconFileText size={20} className="shrink-0 text-violet-600" />
     default:
       return <IconFile size={20} className="shrink-0 text-text/70" />
   }

@@ -175,16 +175,63 @@ describe("listDriveEntries", () => {
     ])
   })
 
-  it("hides files that are not video, image or audio", async () => {
+  it("lists text/document files alongside media", async () => {
     fetchMock.mockResolvedValue(
       driveResponse([
         { id: "txt", name: "readme.txt", mimeType: "text/plain", size: "42" },
+        {
+          id: "pdf",
+          name: "book.pdf",
+          mimeType: "application/pdf",
+          size: "99",
+        },
+        { id: "vid", name: "clip.mp4", mimeType: "video/mp4", size: "8" },
+      ]),
+    )
+
+    await expect(listDriveEntries("access-token")).resolves.toEqual([
+      {
+        key: "book.pdf",
+        name: "book.pdf",
+        type: "file",
+        mediaKind: "document",
+        size: 99,
+        lastModified: undefined,
+      },
+      {
+        key: "clip.mp4",
+        name: "clip.mp4",
+        type: "file",
+        mediaKind: "video",
+        size: 8,
+        lastModified: undefined,
+      },
+      {
+        key: "readme.txt",
+        name: "readme.txt",
+        type: "file",
+        mediaKind: "document",
+        size: 42,
+        lastModified: undefined,
+      },
+    ])
+  })
+
+  it("hides files with unsupported extensions", async () => {
+    fetchMock.mockResolvedValue(
+      driveResponse([
+        {
+          id: "bin",
+          name: "archive.zip",
+          mimeType: "application/zip",
+          size: "42",
+        },
         { id: "vid", name: "clip.mp4", mimeType: "video/mp4", size: "8" },
       ]),
     )
 
     const entries = await listDriveEntries("access-token")
-    expect(entries.some((e) => e.key === "readme.txt")).toBe(false)
+    expect(entries.some((e) => e.key === "archive.zip")).toBe(false)
     expect(entries).toHaveLength(1)
   })
 })

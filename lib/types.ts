@@ -91,7 +91,10 @@ export interface MediaStorage {
 
 export type StorageEntryType = "file" | "folder"
 
-export type MediaKind = "video" | "image" | "audio"
+export type MediaKind = "video" | "image" | "audio" | "epub" | "document"
+
+/** Media kinds the in-browser player can play/show. */
+export type PlayableMediaKind = Exclude<MediaKind, "epub" | "document">
 
 export type ShortcutType = "list" | "nota" | "storage"
 

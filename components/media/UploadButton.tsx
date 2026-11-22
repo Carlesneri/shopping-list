@@ -111,8 +111,8 @@ export function UploadButton({
     if (rejected > 0) {
       toast.error(
         rejected === 1
-          ? "Solo se permiten archivos de vídeo, imagen o audio"
-          : `${rejected} archivos ignorados: solo se permiten archivos de vídeo, imagen o audio`,
+          ? "Solo se permiten archivos de vídeo, imagen, audio o documento"
+          : `${rejected} archivos ignorados: solo se permiten archivos de vídeo, imagen, audio o documento`,
       )
     }
     if (mediaFiles.length === 0) {
@@ -172,7 +172,7 @@ export function UploadButton({
       <input
         ref={inputRef}
         type="file"
-        accept="video/*,image/*,audio/*"
+        accept="video/*,image/*,audio/*,application/pdf,application/epub+zip,text/plain,.pdf,.epub,.mobi,.azw,.azw3,.fb2,.djvu,.cbz,.cbr,.txt,.md,.markdown,.rtf,.odt,.ods,.odp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.json,.xml,.html,.htm,.yaml,.yml,.log,.tex,.org,.srt,.vtt,.ass,.ssa,.sub"
         multiple
         className="hidden"
         onChange={(e) => handleFiles(e.target.files)}

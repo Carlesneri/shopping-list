@@ -376,7 +376,8 @@ export async function listDriveEntries(
   for (const file of files) {
     if (!file.id || !file.name) continue
     const isFolder = file.mimeType === FOLDER_MIME
-    // Docs/Sheets/etc. have no media bytes, and non-media files are not shown.
+    // Native Google docs have no downloadable bytes; unsupported files are
+    // not shown.
     if (
       !isFolder &&
       (!detectMediaKind(`${prefix}${file.name}`) ||

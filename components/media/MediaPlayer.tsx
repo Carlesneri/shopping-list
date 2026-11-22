@@ -10,7 +10,7 @@ import {
 } from "@tabler/icons-react"
 import { toast } from "sonner"
 import { getMediaEntryUrl } from "@/lib/actions/media"
-import type { MediaKind } from "@/lib/types"
+import type { PlayableMediaKind } from "@/lib/types"
 
 // Remembered playback positions: keyed by a stable media id (the presigned
 // URL changes on every open, so it can't be the key).
@@ -152,7 +152,7 @@ export interface PlayerGallery {
 interface Props {
   src: string
   title: string
-  kind: MediaKind
+  kind: PlayableMediaKind
   /** Stable identifier (e.g. `${mediaId}:${entryKey}`) used to remember the playback position. */
   storageKey?: string
   gallery?: PlayerGallery

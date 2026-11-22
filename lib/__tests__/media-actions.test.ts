@@ -55,6 +55,7 @@ describe("listMediaStorageEntries", () => {
           LastModified: new Date("2024-01-01"),
         },
         { Key: "readme.txt", Size: 42, LastModified: new Date("2024-01-02") },
+        { Key: "archive.zip", Size: 7, LastModified: new Date("2024-01-03") },
       ],
     })
   })
@@ -75,13 +76,21 @@ describe("listMediaStorageEntries", () => {
         type: "file",
         size: 120,
       }),
+      expect.objectContaining({
+        key: "readme.txt",
+        name: "readme.txt",
+        type: "file",
+        mediaKind: "document",
+        size: 42,
+      }),
     ])
   })
 
-  it("hides files that are not video, image or audio", async () => {
+  it("lists text/document files and hides unsupported ones", async () => {
     const entries = await listMediaStorageEntries("media-1")
 
-    expect(entries.some((e) => e.key === "readme.txt")).toBe(false)
+    expect(entries.some((e) => e.key === "readme.txt")).toBe(true)
+    expect(entries.some((e) => e.key === "archive.zip")).toBe(false)
   })
 
   it("throws a timeout error if the bucket request fails", async () => {

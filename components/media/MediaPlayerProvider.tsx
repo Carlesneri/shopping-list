@@ -7,20 +7,28 @@ import {
   useState,
   type ReactNode,
 } from "react"
+import { EpubReader } from "./EpubReader"
 import { MediaPlayer, type PlayerGallery } from "./MediaPlayer"
-import type { MediaKind } from "@/lib/types"
+import type { PlayableMediaKind } from "@/lib/types"
 
 interface PlayingState {
   src: string
   title: string
-  kind: MediaKind
+  kind: PlayableMediaKind
   storageKey: string
   /** Present for images: the folder's images so the player can navigate. */
   gallery?: PlayerGallery
 }
 
+interface ReadingState {
+  src: string
+  title: string
+  storageKey?: string
+}
+
 interface PlayerContextValue {
   openPlayer: (state: PlayingState) => void
+  openEpub: (state: ReadingState) => void
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null)
@@ -41,8 +49,10 @@ export function useMediaPlayer() {
  */
 export function MediaPlayerProvider({ children }: { children: ReactNode }) {
   const [playing, setPlaying] = useState<PlayingState | null>(null)
+  const [reading, setReading] = useState<ReadingState | null>(null)
 
   const openPlayer = useCallback((state: PlayingState) => {
+    setReading(null)
     setPlaying(state)
   }, [])
 
@@ -50,8 +60,17 @@ export function MediaPlayerProvider({ children }: { children: ReactNode }) {
     setPlaying(null)
   }, [])
 
+  const openEpub = useCallback((state: ReadingState) => {
+    setPlaying(null)
+    setReading(state)
+  }, [])
+
+  const closeEpub = useCallback(() => {
+    setReading(null)
+  }, [])
+
   return (
-    <PlayerContext.Provider value={{ openPlayer }}>
+    <PlayerContext.Provider value={{ openPlayer, openEpub }}>
       {children}
       {playing ? (
         <MediaPlayer
@@ -61,6 +80,14 @@ export function MediaPlayerProvider({ children }: { children: ReactNode }) {
           storageKey={playing.storageKey}
           gallery={playing.gallery}
           onClose={closePlayer}
+        />
+      ) : null}
+      {reading ? (
+        <EpubReader
+          src={reading.src}
+          title={reading.title}
+          storageKey={reading.storageKey}
+          onClose={closeEpub}
         />
       ) : null}
     </PlayerContext.Provider>

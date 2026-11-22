@@ -868,7 +868,7 @@ export async function uploadMediaEntries(mediaId: string, formData: FormData) {
       assertValidObjectKey(key, `Clave de archivo inválida: ${file.name}`)
       if (!detectMediaKind(key)) {
         throw new Error(
-          `Solo se permiten archivos de vídeo, imagen o audio: ${file.name}`,
+          `Solo se permiten archivos de vídeo, imagen, audio o documento: ${file.name}`,
         )
       }
       if (file.size === 0)
@@ -901,7 +901,7 @@ export async function uploadMediaEntries(mediaId: string, formData: FormData) {
 
     if (!detectMediaKind(key))
       throw new Error(
-        `Solo se permiten archivos de vídeo, imagen o audio: ${file.name}`,
+        `Solo se permiten archivos de vídeo, imagen, audio o documento: ${file.name}`,
       )
 
     if (file.size === 0) throw new Error(`El archivo está vacío: ${file.name}`)
@@ -950,7 +950,9 @@ export async function getMediaUploadUrl(
   assertValidObjectKey(trimmedKey, "Clave de archivo inválida")
 
   if (!detectMediaKind(trimmedKey))
-    throw new Error("Solo se permiten archivos de vídeo, imagen o audio")
+    throw new Error(
+      "Solo se permiten archivos de vídeo, imagen, audio o documento",
+    )
 
   if (size <= 0) throw new Error("El archivo está vacío")
   // Single-shot PUT tops out at 5 GB in R2.

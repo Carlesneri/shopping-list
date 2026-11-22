@@ -61,7 +61,7 @@ export function MediaFileList({
   onCommitReady?: (commit: (entry: StorageEntry) => void) => void
 }) {
   const router = useRouter()
-  const { openPlayer } = useMediaPlayer()
+  const { openPlayer, openEpub } = useMediaPlayer()
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [moveKey, setMoveKey] = useState<string | null>(null)
   const [loadingActions, setLoadingActions] = useState<Record<string, boolean>>(
@@ -257,6 +257,31 @@ export function MediaFileList({
   function handleOpen(entry: StorageEntry) {
     const kind = entry.mediaKind
     if (!kind) return
+
+    if (kind === "epub") {
+      return runEntryAction(entry, "read", async () => {
+        const src = await getMediaEntryUrl(mediaId, entry.key)
+        openEpub({
+          src,
+          title: entry.name,
+          storageKey: `${mediaId}:${entry.key}`,
+        })
+      })
+    }
+
+    // Documents are not played in the browser: hand the direct URL to the
+    // device so its default application for that format opens it.
+    if (kind === "document") {
+      return runEntryAction(entry, "open", async () => {
+        const url = await getMediaEntryUrl(mediaId, entry.key)
+        const opened = window.open(url, "_blank")
+        if (opened) {
+          opened.opener = null
+        } else {
+          window.location.href = url
+        }
+      })
+    }
 
     return runEntryAction(entry, "play", async () => {
       // Direct presigned R2 URL; requires GET CORS rule on the bucket.

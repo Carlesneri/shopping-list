@@ -1,7 +1,9 @@
 "use client"
 
 import {
+  IconBook,
   IconDownload,
+  IconExternalLink,
   IconFolderUp,
   IconHeadphones,
   IconLink,
@@ -10,6 +12,34 @@ import {
   IconTrash,
 } from "@tabler/icons-react"
 import type { MediaKind } from "@/lib/types"
+
+function openTitle(mediaKind: MediaKind) {
+  switch (mediaKind) {
+    case "image":
+      return "Ver imagen en pantalla completa"
+    case "audio":
+      return "Reproducir audio"
+    case "epub":
+      return "Leer en el navegador"
+    case "document":
+      return "Abrir con la aplicación del dispositivo"
+    default:
+      return "Reproducir vídeo en el navegador"
+  }
+}
+
+function openLabel(entryName: string, mediaKind: MediaKind) {
+  switch (mediaKind) {
+    case "image":
+      return `Ver ${entryName}`
+    case "epub":
+      return `Leer ${entryName}`
+    case "document":
+      return `Abrir ${entryName} con la aplicación del dispositivo`
+    default:
+      return `Reproducir ${entryName}`
+  }
+}
 
 interface Props {
   entryName: string
@@ -52,23 +82,17 @@ export function ActionButtons({
           onClick={onPlay}
           disabled={isBusy}
           className={btn}
-          title={
-            mediaKind === "image"
-              ? "Ver imagen en pantalla completa"
-              : mediaKind === "audio"
-                ? "Reproducir audio"
-                : "Reproducir vídeo en el navegador"
-          }
-          aria-label={
-            mediaKind === "image"
-              ? `Ver ${entryName}`
-              : `Reproducir ${entryName}`
-          }
+          title={openTitle(mediaKind)}
+          aria-label={openLabel(entryName, mediaKind)}
         >
           {mediaKind === "image" ? (
             <IconMaximize size={20} color="currentColor" />
           ) : mediaKind === "audio" ? (
             <IconHeadphones size={20} color="currentColor" />
+          ) : mediaKind === "epub" ? (
+            <IconBook size={20} color="currentColor" />
+          ) : mediaKind === "document" ? (
+            <IconExternalLink size={20} color="currentColor" />
           ) : (
             <IconPlayerPlay size={20} fill="currentColor" />
           )}

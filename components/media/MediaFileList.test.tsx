@@ -1,9 +1,11 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { StorageEntry } from "@/lib/types"
 import { MediaFileList } from "./MediaFileList"
 
 const listMediaStorageEntries = vi.fn()
+const getMediaEntryUrl = vi.fn()
+const openEpub = vi.fn()
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
@@ -17,7 +19,7 @@ vi.mock("sonner", () => ({
 }))
 
 vi.mock("./MediaPlayerProvider", () => ({
-  useMediaPlayer: () => ({ openPlayer: vi.fn() }),
+  useMediaPlayer: () => ({ openPlayer: vi.fn(), openEpub }),
 }))
 
 vi.mock("@/lib/actions/media", () => ({
@@ -27,7 +29,7 @@ vi.mock("@/lib/actions/media", () => ({
   createMediaFolder: vi.fn(),
   deleteMediaEntry: vi.fn(),
   deleteMediaFolder: vi.fn(),
-  getMediaEntryUrl: vi.fn(),
+  getMediaEntryUrl: (...args: unknown[]) => getMediaEntryUrl(...args),
   moveMediaEntry: vi.fn(),
 }))
 
@@ -65,6 +67,8 @@ function renderList(overrides: {
 
 describe("MediaFileList deep-linked folder", () => {
   beforeEach(() => {
+    getMediaEntryUrl.mockReset()
+    openEpub.mockReset()
     listMediaStorageEntries.mockReset()
     listMediaStorageEntries.mockImplementation(
       async (_mediaId: string, prefix = "") =>
@@ -111,5 +115,36 @@ describe("MediaFileList deep-linked folder", () => {
       expect(listMediaStorageEntries).toHaveBeenCalledWith("storage-1", ""),
     )
     expect(await screen.findByText("movie.mp4")).toBeInTheDocument()
+  })
+})
+
+describe("MediaFileList EPUB files", () => {
+  beforeEach(() => {
+    getMediaEntryUrl.mockResolvedValue("https://example.com/book.epub")
+    openEpub.mockReset()
+  })
+
+  it("opens EPUB files in the in-app reader", async () => {
+    renderList({
+      currentPath: "",
+      entries: [
+        {
+          key: "books/novel.epub",
+          name: "novel.epub",
+          type: "file",
+          mediaKind: "epub",
+        },
+      ],
+    })
+
+    fireEvent.click(screen.getByRole("button", { name: "Leer novel.epub" }))
+
+    await waitFor(() =>
+      expect(openEpub).toHaveBeenCalledWith({
+        src: "https://example.com/book.epub",
+        title: "novel.epub",
+        storageKey: "storage-1:books/novel.epub",
+      }),
+    )
   })
 })
