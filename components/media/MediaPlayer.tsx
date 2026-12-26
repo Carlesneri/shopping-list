@@ -17,18 +17,13 @@ import type { PlayableMediaKind } from "@/lib/types"
 const POSITION_PREFIX = "movi-pos:"
 // Remembered audio/subtitle picks for a file, keyed the same way.
 const TRACKS_PREFIX = "movi-tracks:"
-// Keep the player's global settings store, but take track choices out of it:
-// those are saved per file by this component instead.
-const PLAYER_PERSIST_KEY = "shopping-list"
-const PLAYER_PERSIST =
-  "loop muted volume speed ambient stablevolume hdr aspect cropbars"
 // Positions below this are considered "never really started".
 const MIN_RESUME_SECONDS = 3
 
 interface TrackPreference {
   language?: string
   label?: string
-  trackId?: number
+  trackId?: string
 }
 
 type SubtitlePreference = TrackPreference | "off"
@@ -38,38 +33,95 @@ interface SavedTracks {
   subtitles?: SubtitlePreference
 }
 
-interface MoviLangTrack {
-  lang: string
+interface NeriplayerError {
+  code: string
+  message: string
+}
+
+interface NeriplayerTrack {
+  id: string
   label: string
-  active: boolean
+  language: string
+  codec: string
+  external: boolean
+  supported: boolean
 }
 
-interface MoviMediaTrack {
-  id: number
-  language?: string
-  label?: string
+interface NeriplayerEvents {
+  ready: undefined
+  error: NeriplayerError
+  warning: NeriplayerError
+  audiochange: NeriplayerTrack | null
+  subtitlechange: NeriplayerTrack | null
 }
 
-interface MoviPlayerInternals {
-  getAudioLangs?: () => MoviLangTrack[]
-  selectAudioLang?: (lang: string) => boolean | Promise<boolean>
-  getSubtitleLangs?: () => MoviLangTrack[]
-  selectSubtitleLang?: (lang: string | null) => boolean | Promise<boolean>
-  getAudioTracks?: () => MoviMediaTrack[]
-  selectAudioTrack?: (id: number) => boolean
-  getSubtitleTracks?: () => MoviMediaTrack[]
-  selectSubtitleTrack?: (id: number | null) => boolean | Promise<boolean>
-  trackManager?: {
-    getActiveAudioTrack?: () => MoviMediaTrack | null
-    getActiveSubtitleTrack?: () => MoviMediaTrack | null
+interface NeriplayerOptions {
+  src: string
+  startTime?: number
+  controls?: boolean
+}
+
+interface NeriplayerPlayer {
+  ready: Promise<void>
+  audioTracks: NeriplayerTrack[]
+  subtitleTracks: NeriplayerTrack[]
+  audioTrack: NeriplayerTrack | null
+  subtitleTrack: NeriplayerTrack | null
+  setAudioTrack: (id: string) => Promise<void>
+  setSubtitleTrack: (id: string | null) => Promise<void>
+  on: <K extends keyof NeriplayerEvents>(
+    event: K,
+    listener: (value: NeriplayerEvents[K]) => void,
+  ) => () => void
+  destroy: () => void
+}
+
+interface NeriplayerGlobal {
+  createPlayer: (
+    video: HTMLVideoElement,
+    options: NeriplayerOptions,
+  ) => NeriplayerPlayer
+}
+
+declare global {
+  interface Window {
+    neriplayer?: NeriplayerGlobal
   }
 }
 
-interface MoviElementWithPlayer extends HTMLElement {
-  player?: MoviPlayerInternals | null
-}
+let neriplayerPromise: Promise<NeriplayerGlobal> | null = null
 
-type TrackSelection = { lang: string } | { trackId: number }
+function loadNeriplayer(): Promise<NeriplayerGlobal> {
+  if (window.neriplayer) return Promise.resolve(window.neriplayer)
+  if (neriplayerPromise) return neriplayerPromise
+  neriplayerPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script")
+    script.src = "/neriplayer/neriplayer.js"
+    script.async = true
+    script.addEventListener(
+      "load",
+      () => {
+        if (window.neriplayer) {
+          resolve(window.neriplayer)
+        } else {
+          neriplayerPromise = null
+          reject(new Error("neriplayer did not load"))
+        }
+      },
+      { once: true },
+    )
+    script.addEventListener(
+      "error",
+      () => {
+        neriplayerPromise = null
+        reject(new Error("Failed to load neriplayer"))
+      },
+      { once: true },
+    )
+    document.head.append(script)
+  })
+  return neriplayerPromise
+}
 
 function readSavedPosition(key?: string): number {
   if (!key || typeof window === "undefined") return 0
@@ -107,25 +159,20 @@ function matchesPreference(
   )
 }
 
-function findTrackSelection(
+function findTrack(
   preference: TrackPreference,
-  langTracks: MoviLangTrack[],
-  mediaTracks: MoviMediaTrack[],
-): TrackSelection | null {
-  const byLang = langTracks.find((track) =>
-    matchesPreference(preference, track.lang, track.label),
-  )
-  if (byLang) return { lang: byLang.lang }
-
-  const byTrack =
-    mediaTracks.find(
+  tracks: NeriplayerTrack[],
+): NeriplayerTrack | null {
+  return (
+    tracks.find(
       (track) =>
         preference.trackId !== undefined && track.id === preference.trackId,
     ) ??
-    mediaTracks.find((track) =>
+    tracks.find((track) =>
       matchesPreference(preference, track.language, track.label),
-    )
-  return byTrack ? { trackId: byTrack.id } : null
+    ) ??
+    null
+  )
 }
 
 function corsRuleSnippet(): string {
@@ -134,10 +181,11 @@ function corsRuleSnippet(): string {
   const origin = window.location.origin
   return `[
   {
-    "allowedOrigins": ["${origin}"],
-    "allowedMethods": ["GET"],
-    "allowedHeaders": ["*"],
-    "maxAgeSeconds": 3600
+    "AllowedOrigins": ["${origin}"],
+    "AllowedMethods": ["GET", "HEAD"],
+    "AllowedHeaders": ["range"],
+    "ExposeHeaders": ["Content-Range", "Content-Length", "ETag"],
+    "MaxAgeSeconds": 3600
   }
 ]`
 }
@@ -175,6 +223,9 @@ export function MediaPlayer({
   onClose,
 }: Props) {
   const [playerReady, setPlayerReady] = useState(false)
+  const [playerInstance, setPlayerInstance] = useState<NeriplayerPlayer | null>(
+    null,
+  )
   const [corsBlocked, setCorsBlocked] = useState(false)
   // Images pop in only after the full file is fetched; until then the modal
   // would be an empty black box, so track the load explicitly.
@@ -195,7 +246,7 @@ export function MediaPlayer({
     setImageSrc(displaySrc)
     setImageState("loading")
   }
-  const playerRef = useRef<HTMLElement>(null)
+  const playerRef = useRef<HTMLVideoElement | null>(null)
   const audioRef = useRef<HTMLAudioElement>(null)
   const videoContainerRef = useRef<HTMLDivElement>(null)
 
@@ -230,48 +281,92 @@ export function MediaPlayer({
   }, [savePosition])
 
   useEffect(() => {
+    if (kind !== "video") return
+    const container = videoContainerRef.current
+    if (!container) return
     let cancelled = false
-    const player = playerRef.current
-    if (!player) return
-    player.addEventListener(
-      "canplay",
-      () => {
-        if (!cancelled) setPlayerReady(true)
-      },
-      { once: true },
-    )
-    player.addEventListener("errordisplay", (event) => {
-      if (cancelled) return
-      // Reveal the player so its own error screen is visible for non-CORS
-      // failures instead of an endless spinner.
-      setPlayerReady(true)
-      const detail = (
-        event as CustomEvent<{ title?: string; message?: string }>
-      ).detail
-      if (
-        /cors|failed to fetch/i.test(
-          `${detail?.title ?? ""} ${detail?.message ?? ""}`,
-        )
-      ) {
-        setCorsBlocked(true)
-      }
-    })
+    let player: NeriplayerPlayer | null = null
 
-    // Load the player from the static copy in /public (kept in sync by
-    // scripts/copy-movi-player.mjs). Importing the package directly makes the
-    // bundler inline movi.wasm into a JS chunk, which corrupts the production
-    // build with a syntax error.
-    if (!customElements.get("movi-player")) {
-      const script = document.createElement("script")
-      script.type = "module"
-      script.src = "/movi-player/movi-player.js"
-      document.head.append(script)
+    setPlayerReady(false)
+    setCorsBlocked(false)
+    setPlayerInstance(null)
+
+    // The player wraps its video element and moves it in the DOM, so React
+    // must not own the video itself: only the container is rendered by JSX.
+    const video = document.createElement("video")
+    video.playsInline = true
+    video.style.width = "100%"
+    video.style.height = "100%"
+    video.style.opacity = "0"
+    container.prepend(video)
+    playerRef.current = video
+
+    const reveal = () => {
+      const wrapper = video.parentElement
+      if (wrapper?.classList.contains("neri")) {
+        wrapper.style.opacity = "1"
+      } else {
+        video.style.opacity = "1"
+      }
     }
+
+    void (async () => {
+      try {
+        // Load the player from the static copy in /public (kept in sync by
+        // scripts/copy-neriplayer.mjs). Its codec files are loaded on demand
+        // from the same folder.
+        const neriplayer = await loadNeriplayer()
+        if (cancelled) return
+
+        player = neriplayer.createPlayer(video, {
+          src,
+          startTime: savedSeconds > 0 ? savedSeconds : undefined,
+        })
+        setPlayerInstance(player)
+
+        const wrapper = video.parentElement
+        if (wrapper?.classList.contains("neri")) {
+          wrapper.style.width = "100%"
+          wrapper.style.height = "100%"
+          wrapper.style.opacity = "0"
+          wrapper.style.transition = "opacity 150ms"
+          video.style.opacity = "1"
+        }
+
+        player.on("ready", () => {
+          if (cancelled) return
+          reveal()
+          setPlayerReady(true)
+          video.play().catch(() => {})
+        })
+        player.on("error", (error) => {
+          if (cancelled) return
+          // Reveal the player so its own error screen is visible for non-CORS
+          // failures instead of an endless spinner.
+          reveal()
+          setPlayerReady(true)
+          if (/cors|failed to fetch/i.test(error.message)) {
+            setCorsBlocked(true)
+          }
+        })
+        player.on("warning", (error) => {
+          console.warn("[media:player] neriplayer warning", error)
+        })
+      } catch (error) {
+        console.error("[media:player] failed to load neriplayer", error)
+        if (cancelled) return
+        setPlayerReady(true)
+        toast.error("No se pudo cargar el reproductor")
+      }
+    })()
 
     return () => {
       cancelled = true
+      player?.destroy()
+      video.remove()
+      if (playerRef.current === video) playerRef.current = null
     }
-  }, [])
+  }, [kind, src, savedSeconds])
 
   const canNavigate = !!gallery && gallery.images.length > 1
 
@@ -351,25 +446,10 @@ export function MediaPlayer({
     media.addEventListener("pause", onPause)
     media.addEventListener("ended", onEnded)
 
-    // movi-player bug: after seeking, audio stays silent (stale/suspended
-    // AudioContext) until the user mutes and unmutes. Toggling the element's
-    // `muted` property drives the same recovery path automatically. Skipped
-    // when the user has the player muted, since nothing is audible then.
-    const onSeeked = () => {
-      const el = media as unknown as { muted?: boolean }
-      if (el.muted) return
-      el.muted = true
-      queueMicrotask(() => {
-        el.muted = false
-      })
-    }
-    if (kind === "video") media.addEventListener("seeked", onSeeked)
-
     return () => {
       media.removeEventListener("timeupdate", onTimeUpdate)
       media.removeEventListener("pause", onPause)
       media.removeEventListener("ended", onEnded)
-      if (kind === "video") media.removeEventListener("seeked", onSeeked)
     }
   }, [kind, storageKey, savePosition])
 
@@ -377,79 +457,35 @@ export function MediaPlayer({
   // put them back on the next play. Track ids are only stable within a file, so
   // the preference is keyed by the same stable media id as the position.
   useEffect(() => {
-    if (kind !== "video" || !storageKey) return
-    const element = playerRef.current as MoviElementWithPlayer | null
-    if (!element) return
-    const playerElement = element
+    if (kind !== "video" || !storageKey || !playerInstance || !playerReady) {
+      return
+    }
+    const player = playerInstance
 
     let restored = !savedTracks
     let applying = false
 
     async function restoreTracks() {
       if (restored) return
-      const player = playerElement.player
-      if (!player) return
+      restored = true
 
       const preference: SavedTracks = savedTracks ?? {}
-      const audioTracks = player.getAudioTracks?.() ?? []
-      const audioLangs = player.getAudioLangs?.() ?? []
-      const subtitleTracks = player.getSubtitleTracks?.() ?? []
-      const subtitleLangs = player.getSubtitleLangs?.() ?? []
-
-      // The file's tracks are only known after the source has been opened. Keep
-      // waiting until at least the ones we need have appeared.
-      if (preference.audio && !audioTracks.length && !audioLangs.length) return
-      if (
-        preference.subtitles &&
-        preference.subtitles !== "off" &&
-        !subtitleTracks.length &&
-        !subtitleLangs.length
-      ) {
-        return
-      }
-
-      restored = true
+      const selections: Promise<void>[] = []
       applying = true
       try {
-        const selections: (boolean | Promise<boolean> | undefined)[] = []
-        const select = (
-          selection: TrackSelection | null,
-          selectLang:
-            | ((lang: string) => boolean | Promise<boolean>)
-            | undefined,
-          selectTrack: ((id: number) => boolean | Promise<boolean>) | undefined,
-        ) => {
-          if (!selection) return
-          selections.push(
-            "lang" in selection
-              ? selectLang?.(selection.lang)
-              : selectTrack?.(selection.trackId),
-          )
-        }
-
-        const audioPreference = preference.audio
-        if (audioPreference) {
-          select(
-            findTrackSelection(audioPreference, audioLangs, audioTracks),
-            (lang) => player.selectAudioLang?.(lang) ?? false,
-            (id) => player.selectAudioTrack?.(id) ?? false,
-          )
+        if (preference.audio) {
+          const track = findTrack(preference.audio, player.audioTracks)
+          if (track?.supported) selections.push(player.setAudioTrack(track.id))
         }
 
         const subtitlePreference = preference.subtitles
         if (subtitlePreference === "off") {
-          selections.push(player.selectSubtitleTrack?.(null))
-          selections.push(player.selectSubtitleLang?.(null))
+          selections.push(player.setSubtitleTrack(null))
         } else if (subtitlePreference) {
-          select(
-            findTrackSelection(
-              subtitlePreference,
-              subtitleLangs,
-              subtitleTracks,
-            ),
-            (lang) => player.selectSubtitleLang?.(lang) ?? false,
-            (id) => player.selectSubtitleTrack?.(id) ?? false,
-          )
+          const track = findTrack(subtitlePreference, player.subtitleTracks)
+          if (track?.supported) {
+            selections.push(player.setSubtitleTrack(track.id))
+          }
         }
 
         await Promise.allSettled(selections)
@@ -469,74 +505,40 @@ export function MediaPlayer({
       }
     }
 
-    function saveAudioTrack() {
-      if (!restored || applying) return
-      const player = playerElement.player
-      if (!player) return
-
-      const audioLang = player.getAudioLangs?.().find((track) => track.active)
-      if (audioLang) {
-        patchSavedTracks({
-          audio: { language: audioLang.lang, label: audioLang.label },
-        })
-        return
-      }
-
-      const audio = player.trackManager?.getActiveAudioTrack?.()
-      if (audio) {
-        patchSavedTracks({
-          audio: {
-            language: audio.language,
-            label: audio.label,
-            trackId: audio.id,
-          },
-        })
-      }
+    function saveAudioTrack(track: NeriplayerTrack | null) {
+      if (!restored || applying || !track) return
+      patchSavedTracks({
+        audio: {
+          language: track.language || undefined,
+          label: track.label || undefined,
+          trackId: track.id,
+        },
+      })
     }
 
-    function saveSubtitleTrack() {
+    function saveSubtitleTrack(track: NeriplayerTrack | null) {
       if (!restored || applying) return
-      const player = playerElement.player
-      if (!player) return
-
-      const subtitleLang = player
-        .getSubtitleLangs?.()
-        .find((track) => track.active)
-      if (subtitleLang) {
-        patchSavedTracks({
-          subtitles: { language: subtitleLang.lang, label: subtitleLang.label },
-        })
-        return
-      }
-
-      const subtitle = player.trackManager?.getActiveSubtitleTrack?.()
       patchSavedTracks({
-        subtitles: subtitle
+        subtitles: track
           ? {
-              language: subtitle.language,
-              label: subtitle.label,
-              trackId: subtitle.id,
+              language: track.language || undefined,
+              label: track.label || undefined,
+              trackId: track.id,
             }
           : "off",
       })
     }
 
-    const onTracksChange = () => {
-      void restoreTracks()
-    }
-
-    element.addEventListener("trackschange", onTracksChange)
-    element.addEventListener("audiotrackchange", saveAudioTrack)
-    element.addEventListener("subtitletrackchange", saveSubtitleTrack)
-    // The tracks may already be published by the time this effect attaches.
+    const offs = [
+      player.on("audiochange", saveAudioTrack),
+      player.on("subtitlechange", saveSubtitleTrack),
+    ]
     void restoreTracks()
 
     return () => {
-      element.removeEventListener("trackschange", onTracksChange)
-      element.removeEventListener("audiotrackchange", saveAudioTrack)
-      element.removeEventListener("subtitletrackchange", saveSubtitleTrack)
+      for (const off of offs) off()
     }
-  }, [kind, storageKey, savedTracks])
+  }, [kind, storageKey, savedTracks, playerInstance, playerReady])
 
   useEffect(() => {
     if (kind !== "video") return
@@ -684,22 +686,8 @@ export function MediaPlayer({
             ref={videoContainerRef}
             className="relative aspect-video max-h-[calc(100svh-5.5rem)] w-full bg-black [&:fullscreen]:aspect-auto [&:fullscreen]:h-full"
           >
-            <movi-player
-              ref={playerRef}
-              src={src}
-              controls
-              autoplay
-              playsinline
-              persist={PLAYER_PERSIST}
-              persistkey={PLAYER_PERSIST_KEY}
-              // Resume from the last saved position, if any.
-              startat={
-                savedSeconds > 0 ? String(Math.floor(savedSeconds)) : undefined
-              }
-              class={`h-full w-full ${playerReady ? "" : "opacity-0"}`}
-            ></movi-player>
             {!playerReady && (
-              <div className="absolute inset-0 flex items-center justify-center bg-black">
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-black">
                 <IconLoader2
                   size={36}
                   className="animate-spin text-white/60"
@@ -708,7 +696,7 @@ export function MediaPlayer({
               </div>
             )}
             {corsBlocked && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 overflow-auto bg-black p-4 text-center">
+              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 overflow-auto bg-black p-4 text-center">
                 <IconAlertCircle size={28} className="text-amber-400" />
                 <p className="text-sm font-bold text-white">
                   El navegador bloqueó el vídeo por CORS

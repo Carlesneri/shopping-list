@@ -17,7 +17,7 @@ Firestore, y proxy de streaming autenticado (Drive no tiene URLs prefirmadas).
   Envía `code` y `state` a `completeDriveConnect`, que verifica el state, cambia el código por
   tokens y guarda el refresh token cifrado (`config.refreshTokenEnc`).
 - `app/api/media/[id]/file/route.ts`: proxy de descarga/streaming con soporte
-  de `Range` (imprescindible para que movi-player pueda hacer seek; una server
+  de `Range` (imprescindible para que neriplayer pueda hacer seek; una server
   action no puede ser la URL del reproductor) y `?dl=1` para descargas.
 - UI: selector de proveedor en `CreateStorageForm`; estado de conexión y
   botón Conectar/Reconectar en `ajustes`; crear carpeta sigue oculto para
