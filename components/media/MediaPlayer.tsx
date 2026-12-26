@@ -11,6 +11,11 @@ import {
 import { toast } from "sonner"
 import { getMediaEntryUrl } from "@/lib/actions/media"
 import type { PlayableMediaKind } from "@/lib/types"
+import {
+  createPlayerDebug,
+  isPlayerDebugEnabled,
+  type PlayerDebug,
+} from "./playerDebug"
 
 // Remembered playback positions: keyed by a stable media id (the presigned
 // URL changes on every open, so it can't be the key).
@@ -303,6 +308,7 @@ export function MediaPlayer({
     if (!container) return
     let cancelled = false
     let player: NeriplayerPlayer | null = null
+    let debug: PlayerDebug | null = null
 
     setPlayerReady(false)
     setCorsBlocked(false)
@@ -335,11 +341,13 @@ export function MediaPlayer({
         const neriplayer = await loadNeriplayer()
         if (cancelled) return
 
+        if (isPlayerDebugEnabled()) debug = createPlayerDebug(video)
         player = neriplayer.createPlayer(video, {
           src,
           startTime: savedSeconds > 0 ? savedSeconds : undefined,
         })
         setPlayerInstance(player)
+        debug?.attach(player)
 
         const wrapper = video.parentElement
         if (wrapper?.classList.contains("neri")) {
@@ -379,6 +387,7 @@ export function MediaPlayer({
 
     return () => {
       cancelled = true
+      debug?.destroy()
       player?.destroy()
       video.remove()
       if (playerRef.current === video) playerRef.current = null
