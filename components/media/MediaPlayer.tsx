@@ -190,6 +190,15 @@ function corsRuleSnippet(): string {
 ]`
 }
 
+function preloadImage(src: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => resolve()
+    image.onerror = () => reject(new Error("Image failed to load"))
+    image.src = src
+  })
+}
+
 /** Images of the current folder, so the image view can browse prev/next. */
 export interface PlayerGallery {
   mediaId: string
@@ -246,6 +255,14 @@ export function MediaPlayer({
     setImageSrc(displaySrc)
     setImageState("loading")
   }
+  // Previous image kept underneath while the next one fades in.
+  const [outgoingSrc, setOutgoingSrc] = useState<string | null>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: restart the fade timer whenever the displayed image changes
+  useEffect(() => {
+    if (!outgoingSrc) return
+    const timer = window.setTimeout(() => setOutgoingSrc(null), 400)
+    return () => window.clearTimeout(timer)
+  }, [outgoingSrc, displaySrc])
   const playerRef = useRef<HTMLVideoElement | null>(null)
   const audioRef = useRef<HTMLAudioElement>(null)
   const videoContainerRef = useRef<HTMLDivElement>(null)
@@ -380,6 +397,10 @@ export function MediaPlayer({
       setNav({ index, src: nav.src, title: target.name, loading: true })
       try {
         const url = await getMediaEntryUrl(gallery.mediaId, target.key)
+        // Decode the image before swapping so the view never collapses to an
+        // empty box or flashes black between gallery entries.
+        await preloadImage(url)
+        setOutgoingSrc(nav.src)
         setNav((prev) =>
           prev && prev.index === index
             ? { ...prev, src: url, loading: false }
@@ -597,8 +618,8 @@ export function MediaPlayer({
         </div>
         {kind === "image" ? (
           <div className="relative flex max-h-[75vh] min-h-48 items-center justify-center bg-black p-2">
-            {imageState !== "ready" ? (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
+            {imageState !== "ready" && !outgoingSrc ? (
+              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2">
                 {imageState === "loading" ? (
                   <>
                     <IconLoader2
@@ -618,13 +639,22 @@ export function MediaPlayer({
                 )}
               </div>
             ) : null}
+            {outgoingSrc ? (
+              // biome-ignore lint/performance/noImgElement: presigned R2 image, next/image can't fetch cross-origin
+              <img
+                src={outgoingSrc}
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-0 h-full w-full object-contain p-2"
+              />
+            ) : null}
             {/* biome-ignore lint/a11y/useAltText: title is rendered in the modal header */}
             {/* biome-ignore lint/performance/noImgElement: presigned R2 image, next/image can't fetch cross-origin */}
             <img
               src={displaySrc}
               onLoad={() => setImageState("ready")}
               onError={() => setImageState("error")}
-              className={`max-h-[75vh] w-auto max-w-full object-contain transition-opacity ${
+              className={`relative z-10 max-h-[75vh] w-auto max-w-full object-contain transition-opacity duration-300 ease-out ${
                 imageState === "ready" ? "opacity-100" : "opacity-0"
               }`}
             />
