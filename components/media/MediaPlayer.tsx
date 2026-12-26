@@ -16,7 +16,6 @@ import {
   isPlayerDebugEnabled,
   type PlayerDebug,
 } from "./playerDebug"
-import { canOpenInVlc, vlcIntentUrl } from "./vlc"
 
 // Remembered playback positions: keyed by a stable media id (the presigned
 // URL changes on every open, so it can't be the key).
@@ -395,13 +394,6 @@ export function MediaPlayer({
     }
   }, [kind, src, savedSeconds])
 
-  function openInVlc() {
-    const seconds = playerRef.current?.currentTime || savedSeconds
-    window.location.href = vlcIntentUrl(src, title, seconds)
-    // Release the video decoder: old boxes may not have one to spare for VLC.
-    onClose()
-  }
-
   const canNavigate = !!gallery && gallery.images.length > 1
 
   const navigate = useCallback(
@@ -624,15 +616,6 @@ export function MediaPlayer({
           <p className="min-w-0 truncate text-sm font-medium text-white">
             {displayTitle}
           </p>
-          {kind === "video" && canOpenInVlc(src) ? (
-            <button
-              type="button"
-              onClick={openInVlc}
-              className="ml-auto shrink-0 cursor-pointer rounded-full border border-white/30 px-3 py-1 text-xs font-bold text-white transition-colors hover:bg-white/10"
-            >
-              Abrir en VLC
-            </button>
-          ) : null}
           <button
             type="button"
             onClick={onClose}
