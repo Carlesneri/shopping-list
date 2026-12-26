@@ -1,26 +1,25 @@
-import { spawnSync } from "node:child_process"
 import { existsSync } from "node:fs"
 import { copyFile, mkdir, readdir, rm } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
-const neriRoot = join(root, "..", "neriplayer")
-const distDir = join(neriRoot, "dist")
+const distDir = join(root, "..", "neriplayer", "dist")
 const outDir = join(root, "public", "neriplayer")
 
+// Deployments don't have the sibling neriplayer repository; they use the
+// copy that is committed in public/neriplayer.
 if (!existsSync(join(distDir, "neriplayer.js"))) {
-  console.log("[copy-neriplayer] building ../neriplayer ...")
-  const result = spawnSync("npm", ["run", "build"], {
-    cwd: neriRoot,
-    stdio: "inherit",
-  })
-  if (result.status !== 0 || !existsSync(join(distDir, "neriplayer.js"))) {
-    console.error(
-      "[copy-neriplayer] Could not build ../neriplayer. Install its dependencies with `npm --prefix ../neriplayer ci` and try again.",
+  if (existsSync(join(outDir, "neriplayer.js"))) {
+    console.log(
+      "[copy-neriplayer] ../neriplayer/dist not found, using existing public/neriplayer",
     )
-    process.exit(1)
+    process.exit(0)
   }
+  console.error(
+    "[copy-neriplayer] ../neriplayer/dist/neriplayer.js not found. Build neriplayer with `npm --prefix ../neriplayer run build`.",
+  )
+  process.exit(1)
 }
 
 const entries = await readdir(distDir)
