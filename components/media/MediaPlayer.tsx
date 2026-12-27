@@ -272,6 +272,14 @@ export function MediaPlayer({
   const audioRef = useRef<HTMLAudioElement>(null)
   const videoContainerRef = useRef<HTMLDivElement>(null)
 
+  const seekBy = useCallback((delta: number) => {
+    const video = playerRef.current
+    if (!video) return
+    const next = video.currentTime + delta
+    const max = Number.isFinite(video.duration) ? video.duration : next
+    video.currentTime = Math.min(Math.max(next, 0), max)
+  }, [])
+
   const savedSeconds = useMemo(
     () => readSavedPosition(storageKey),
     [storageKey],
@@ -597,6 +605,59 @@ export function MediaPlayer({
       }
     }
   }, [kind])
+
+  // Each click after the first (rapid multi-click) on the right half seeks
+  // forward 10s and on the left half seeks back 10s.
+  useEffect(() => {
+    if (kind !== "video") return
+    const container = videoContainerRef.current
+    if (!container) return
+    const element = container
+
+    let lastClickAt = 0
+    let singleClickTimer: number | null = null
+
+    function onClick(event: MouseEvent) {
+      if (event.target !== playerRef.current) return
+      // Always swallow the player's own click handler; single clicks toggle
+      // playback ourselves after a short delay so a double click never does.
+      event.preventDefault()
+      event.stopPropagation()
+
+      const now = Date.now()
+      // event.detail is unreliable for touch taps, so fall back to timing.
+      const multiClick = event.detail >= 2 || now - lastClickAt < 500
+      lastClickAt = now
+      if (singleClickTimer !== null) {
+        window.clearTimeout(singleClickTimer)
+        singleClickTimer = null
+      }
+
+      if (multiClick) {
+        const rect = element.getBoundingClientRect()
+        const onRight = event.clientX >= rect.left + rect.width / 2
+        seekBy(onRight ? 10 : -10)
+        return
+      }
+
+      const video = playerRef.current
+      if (!video) return
+      singleClickTimer = window.setTimeout(() => {
+        singleClickTimer = null
+        if (video.paused) {
+          video.play().catch(() => {})
+        } else {
+          video.pause()
+        }
+      }, 400)
+    }
+
+    element.addEventListener("click", onClick, true)
+    return () => {
+      element.removeEventListener("click", onClick, true)
+      if (singleClickTimer !== null) window.clearTimeout(singleClickTimer)
+    }
+  }, [kind, seekBy])
 
   return (
     <div
