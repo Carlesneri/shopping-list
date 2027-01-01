@@ -1,5 +1,5 @@
 import { auth } from "@/auth"
-import { redirect } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 import { getDB } from "@/lib/firebase-admin"
 import { UserList } from "@/components/lists/UserList"
 import { MarketLabel } from "@/components/lists/MarketLabel"
@@ -22,14 +22,14 @@ export default async function ListSettingsPage({ params }: Props) {
   if (!session?.user?.email) redirect("/")
 
   const snap = await getDB().collection("lists").doc(id).get()
-  if (!snap.exists) redirect("/")
+  if (!snap.exists) notFound()
 
   const data = snap.data()
-  if (!data) redirect("/")
+  if (!data) notFound()
   const userEntry = (
     data.allowedUsers as { email: string; role: string }[]
   ).find((u) => u.email === session.user?.email)
-  if (!userEntry) redirect("/")
+  if (!userEntry) notFound()
 
   const list: ShoppingList = {
     id: snap.id,

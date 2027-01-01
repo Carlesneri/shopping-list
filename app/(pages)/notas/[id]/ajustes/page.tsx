@@ -1,5 +1,5 @@
 import { auth } from "@/auth"
-import { redirect } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 import { getDB } from "@/lib/firebase-admin"
 import { UserList } from "@/components/lists/UserList"
 import { AddUserForm } from "@/components/lists/AddUserForm"
@@ -25,14 +25,14 @@ export default async function NotaSettingsPage({ params }: Props) {
   if (!session?.user?.email) redirect("/")
 
   const snap = await getDB().collection("notas").doc(id).get()
-  if (!snap.exists) redirect("/")
+  if (!snap.exists) notFound()
 
   const data = snap.data()
-  if (!data) redirect("/")
+  if (!data) notFound()
   const userEntry = (
     data.allowedUsers as { email: string; role: string }[]
   ).find((u) => u.email === session.user?.email)
-  if (!userEntry) redirect("/")
+  if (!userEntry) notFound()
 
   const nota: Nota = {
     id: snap.id,

@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { cache } from "react"
 import { auth } from "@/auth"
-import { redirect } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 import { getDB } from "@/lib/firebase-admin"
 import { NotaDetail } from "@/components/notas/NotaDetail"
 import { ScrollToTop } from "@/components/ui/ScrollToTop"
@@ -59,7 +59,7 @@ export default async function NotaPage({ params }: Props) {
   if (!session?.user?.email) redirect("/")
 
   const nota = await getNota(id)
-  if (!nota || !nota.memberEmails.includes(session.user.email)) redirect("/")
+  if (!nota || !nota.memberEmails.includes(session.user.email)) notFound()
 
   return (
     <>

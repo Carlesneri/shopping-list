@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { Suspense, cache } from "react"
 import { auth } from "@/auth"
-import { redirect } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 import { getDB } from "@/lib/firebase-admin"
 import { MediaDetail } from "@/components/media/MediaDetail"
 import { MediaFilesSection } from "@/components/media/MediaFilesSection"
@@ -133,7 +133,7 @@ export default async function MediaStoragePage({
   if (!session?.user?.email) redirect("/")
 
   const media = await getMediaStorage(id)
-  if (!media || !media.memberEmails.includes(session.user.email)) redirect("/")
+  if (!media || !media.memberEmails.includes(session.user.email)) notFound()
 
   return (
     <MediaPlayerProvider>

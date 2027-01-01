@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { cache } from "react"
 import { auth } from "@/auth"
-import { redirect } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 import { getDB } from "@/lib/firebase-admin"
 import { ListDetail } from "@/components/lists/ListDetail"
 import { MediaPlayerProvider } from "@/components/media/MediaPlayerProvider"
@@ -61,7 +61,7 @@ export default async function ListPage({ params }: Props) {
   if (!session?.user?.email) redirect("/")
 
   const list = await getList(id)
-  if (!list || !list.memberEmails.includes(session.user.email)) redirect("/")
+  if (!list || !list.memberEmails.includes(session.user.email)) notFound()
 
   return (
     <>
